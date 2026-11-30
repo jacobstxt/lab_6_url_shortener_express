@@ -1,5 +1,12 @@
+import fs from 'node:fs';
 import express from 'express';
+import YAML from 'yaml';
+import swaggerUi from 'swagger-ui-express';
 import db from './db.js';
+
+const spec = YAML.parse(
+  fs.readFileSync(new URL('../openapi.yaml', import.meta.url), 'utf8'),
+);
 
 const app = express();
 
@@ -12,6 +19,9 @@ app.use((req, res, next) => {
 });
 
 app.use(express.json());
+
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec));
+app.get('/openapi.json', (req, res) => res.json(spec));
 
 app.get('/health', async (req, res) => {
   try {
