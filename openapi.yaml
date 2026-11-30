@@ -1,0 +1,362 @@
+openapi: 3.1.0
+
+info:
+  title: URL Shortener API
+  version: 1.0.0
+  summary: Сервіс скорочення посилань (лабораторна робота № 6)
+  description: |
+    Сервіс перетворює довгу адресу на коротку, наприклад `http://localhost:8080/aB3xK9`.
+    Під час переходу за короткою адресою сервер перенаправляє браузер на оригінальну
+    сторінку й рахує кожен перехід.
+
+    - API для керування посиланнями: `/api/v1/links`.
+    - Перехід за коротким посиланням: `/{code}` (поза API, щоб адреса була короткою).
+    - Документація: `/docs`, специфікація: `/openapi.json`.
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Локальний сервер (Docker Compose)
+
+security: []
+
+tags:
+  - name: Links
+    description: Керування короткими посиланнями
+  - name: Redirect
+    description: Перехід за коротким посиланням
+  - name: System
+    description: Службові операції
+
+paths:
+  /api/v1/links:
+    get:
+      tags: [Links]
+      operationId: listLinks
+      summary: Отримати перелік усіх посилань
+      description: Повертає всі посилання, від найновішого до найстарішого.
+      responses:
+        '200':
+          description: Перелік посилань (може бути порожнім)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Link'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+    post:
+      tags: [Links]
+      operationId: createLink
+      summary: Створити коротке посилання
+      description: |
+        Створює коротке посилання для адреси `url`. Якщо передано `alias`, він стає
+        коротким кодом; інакше сервер генерує випадковий код із 6 символів.
+
+        Повторне скорочення тієї самої адреси створює **нове** посилання з власним
+        лічильником переходів (POST не ідемпотентний).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLinkRequest'
+            examples:
+              generated:
+                summary: Код генерує сервер
+                value:
+                  url: https://expressjs.com/en/guide/routing.html
+              withAlias:
+                summary: Власний alias
+                value:
+                  url: https://lnu.edu.ua
+                  alias: lnu
+      responses:
+        '201':
+          description: Посилання створено
+          headers:
+            Location:
+              description: Адреса створеного ресурсу в API
+              schema:
+                type: string
+                example: /api/v1/links/aB3xK9
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /api/v1/links/{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+
+    get:
+      tags: [Links]
+      operationId: getLink
+      summary: Отримати інформацію про посилання
+      responses:
+        '200':
+          description: Посилання
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+    patch:
+      tags: [Links]
+      operationId: updateLink
+      summary: Змінити оригінальну адресу посилання
+      description: |
+        Часткове оновлення у форматі JSON Merge Patch: змінюється лише `url`.
+        Короткий код, лічильник і дата створення не змінюються.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLinkRequest'
+            example:
+              url: https://expressjs.com/en/5x/api.html
+      responses:
+        '200':
+          description: Посилання оновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Link'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+    delete:
+      tags: [Links]
+      operationId: deleteLink
+      summary: Видалити посилання
+      responses:
+        '204':
+          description: Посилання видалено, тіла відповіді немає
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /{code}:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+
+    get:
+      tags: [Redirect]
+      operationId: followLink
+      summary: Перейти за коротким посиланням
+      description: |
+        Перенаправляє на оригінальну адресу й збільшує лічильник переходів на 1.
+
+        Використовується `302 Found`, а не `301`: відповідь 301 браузер кешує, тож
+        повторні переходи не доходили б до сервера, не рахувалися б і вели б на стару
+        адресу після її зміни.
+      responses:
+        '302':
+          description: Перенаправлення на оригінальну адресу
+          headers:
+            Location:
+              description: Оригінальна адреса
+              schema:
+                type: string
+                format: uri
+                example: https://lnu.edu.ua
+            Cache-Control:
+              description: Забороняє кешувати перенаправлення, щоб рахувався кожен перехід
+              schema:
+                type: string
+                example: no-store
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /health:
+    get:
+      tags: [System]
+      operationId: healthCheck
+      summary: Перевірити стан сервера і бази даних
+      responses:
+        '200':
+          description: Сервер працює, база даних доступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                database: up
+        '503':
+          description: Сервер працює, але база даних недоступна
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: error
+                database: down
+
+components:
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      description: Короткий код посилання
+      schema:
+        type: string
+        example: aB3xK9
+
+  schemas:
+    Link:
+      type: object
+      required: [code, url, shortUrl, clicks, createdAt, updatedAt]
+      properties:
+        code:
+          type: string
+          description: Короткий код (згенерований сервером або alias користувача)
+          pattern: '^[A-Za-z0-9_-]{3,32}$'
+          readOnly: true
+          example: aB3xK9
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Оригінальна адреса
+          example: https://expressjs.com/en/guide/routing.html
+        shortUrl:
+          type: string
+          format: uri
+          description: Повна коротка адреса
+          readOnly: true
+          example: http://localhost:8080/aB3xK9
+        clicks:
+          type: integer
+          minimum: 0
+          description: Кількість переходів
+          readOnly: true
+          example: 0
+        createdAt:
+          type: string
+          format: date-time
+          description: Дата створення
+          readOnly: true
+          example: '2026-11-30T10:00:00.000Z'
+        updatedAt:
+          type: string
+          format: date-time
+          description: Дата останньої зміни адреси
+          readOnly: true
+          example: '2026-11-30T10:00:00.000Z'
+
+    CreateLinkRequest:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: |
+            Оригінальна адреса. Дозволені лише схеми `http` і `https`;
+            адреса не може вести на сам сервіс.
+          example: https://expressjs.com/en/guide/routing.html
+        alias:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{3,32}$'
+          description: |
+            Власний короткий код: латинські літери, цифри, `_` і `-`, від 3 до 32 символів.
+            Службові слова (`api`, `docs`, `health`, `openapi.json`) зарезервовані.
+          example: lnu
+
+    UpdateLinkRequest:
+      type: object
+      required: [url]
+      additionalProperties: false
+      properties:
+        url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Нова оригінальна адреса (ті самі правила, що й під час створення)
+          example: https://expressjs.com/en/5x/api.html
+
+    Health:
+      type: object
+      required: [status, database]
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+        database:
+          type: string
+          enum: [up, down]
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Опис помилки для людини
+          example: Link not found
+
+  responses:
+    BadRequest:
+      description: |
+        Некоректний запит: тіло не є JSON, немає обов'язкового поля, `url` не є
+        адресою http/https або веде на сам сервіс, `alias` не відповідає формату,
+        є невідомі поля.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: 'url must be a valid http or https address'
+
+    NotFound:
+      description: Посилання з таким кодом не існує
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Link not found
+
+    Conflict:
+      description: Запропонований alias уже зайнятий або зарезервований сервером
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Alias is already taken
+
+    ServerError:
+      description: Внутрішня помилка сервера (наприклад, база даних недоступна)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: Server error
