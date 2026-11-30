@@ -96,13 +96,12 @@ paths:
           $ref: '#/components/responses/ServerError'
 
   /api/v1/links/{code}:
-    parameters:
-      - $ref: '#/components/parameters/Code'
-
     get:
       tags: [Links]
       operationId: getLink
       summary: Отримати інформацію про посилання
+      parameters:
+        - $ref: '#/components/parameters/Code'
       responses:
         '200':
           description: Посилання
@@ -119,6 +118,8 @@ paths:
       tags: [Links]
       operationId: updateLink
       summary: Змінити оригінальну адресу посилання
+      parameters:
+        - $ref: '#/components/parameters/Code'
       description: |
         Часткове оновлення у форматі JSON Merge Patch: змінюється лише `url`.
         Короткий код, лічильник і дата створення не змінюються.
@@ -148,6 +149,8 @@ paths:
       tags: [Links]
       operationId: deleteLink
       summary: Видалити посилання
+      parameters:
+        - $ref: '#/components/parameters/Code'
       responses:
         '204':
           description: Посилання видалено, тіла відповіді немає
@@ -157,13 +160,12 @@ paths:
           $ref: '#/components/responses/ServerError'
 
   /{code}:
-    parameters:
-      - $ref: '#/components/parameters/Code'
-
     get:
       tags: [Redirect]
       operationId: followLink
       summary: Перейти за коротким посиланням
+      parameters:
+        - $ref: '#/components/parameters/Code'
       description: |
         Перенаправляє на оригінальну адресу й збільшує лічильник переходів на 1.
 
