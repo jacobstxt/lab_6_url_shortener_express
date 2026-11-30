@@ -4,6 +4,7 @@ import YAML from 'yaml';
 import swaggerUi from 'swagger-ui-express';
 import db from './db.js';
 import { HttpError } from './utils/http-error.js';
+import linksRouter from './routes/links.js';
 
 const spec = YAML.parse(
   fs.readFileSync(new URL('../openapi.yaml', import.meta.url), 'utf8'),
@@ -33,6 +34,8 @@ app.get('/health', async (req, res) => {
     res.status(503).json({ status: 'error', database: 'down' });
   }
 });
+
+app.use('/api/v1/links', linksRouter);
 
 app.use((req, res) => {
   res.status(404).json({ error: 'Not found' });
