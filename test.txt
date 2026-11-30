@@ -1,0 +1,28 @@
+curl -X 'GET' \
+  'http://localhost:8080/api/v1/links' \
+  -H 'accept: */*'
+
+curl -X 'POST' \
+  'http://localhost:8080/api/v1/links' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://lnu.edu.ua",
+  "alias": "lnu"
+}'
+
+curl -X 'GET' \
+  'http://localhost:8080/api/v1/links/lnu' \
+  -H 'accept: */*'
+
+curl -X 'PATCH' \
+  'http://localhost:8080/api/v1/links/lnu' \
+  -H 'accept: */*' \
+  -H 'Content-Type: application/json' \
+  -d '{
+  "url": "https://lnu.edu.ua/me"
+}'
+
+curl -X 'DELETE' \
+  'http://localhost:8080/api/v1/links/lnu' \
+  -H 'accept: */*'
